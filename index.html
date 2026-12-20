@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>نظام حضور الطلاب QR ومصمم الهويات المتقدم</title>
+    <meta name="claude:search" content="نظام مدرسي لتسجيل حضور الطلاب بمسح باركود QR، مع إدارة الطلاب والمدرسين والإجازات والعطل وتقارير الحضور وتصدير Excel ومصمم بطاقات هوية للطلاب. البيانات مشتركة بين كل الأجهزة.">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- QRCode.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- HTML5 QR Code Scanner -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    <!-- JsBarcode (Code128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+    <!-- SheetJS (تصدير Excel حقيقي xlsx) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Google Arabic Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+
+    <!-- LOGIN OVERLAY -->
+    <div id="login-overlay" class="fixed inset-0 z-[100] bg-gradient-to-br from-indigo-700 to-indigo-900 flex items-center justify-center p-4 no-print">
+        <form id="login-form" onsubmit="doLogin(event)" class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div class="text-center">
+                <div class="text-4xl mb-1">🏫</div>
+                <h2 class="text-xl font-bold text-gray-800">تسجيل الدخول</h2>
+                <p id="login-school" class="text-sm text-gray-500 mt-1"></p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">اسم المستخدم</label>
+                <input type="text" id="login-user" autocomplete="username" required class="w-full border rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none" dir="ltr">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">كلمة المرور</label>
+                <input type="password" id="login-pass" autocomplete="current-password" required class="w-full border rounded-lg px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none" dir="ltr">
+            </div>
+            <div id="login-error" class="hidden bg-red-50 text-red-700 border border-red-200 rounded-lg p-2 text-sm text-center font-semibold"></div>
+            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg py-2.5 transition">دخول</button>
+            <p id="login-default-hint" class="hidden text-[11px] text-gray-400 text-center">أول تشغيل: المدير الافتراضي <b dir="ltr">admin</b> / كلمة المرور <b dir="ltr">admin</b> — سيُطلب منك تغييرها بعد الدخول.</p>
+        </form>
+    </div>
+
+
+    <!-- Header Navbar -->
+    <header class="bg-indigo-700 text-white shadow-md no-print">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-3 space-x-reverse">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                <h1 class="text-xl font-bold" id="app-title-display">نظام حضور الطلاب QR ومصمم الهويات</h1>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap justify-end">
+                <span id="user-badge" class="hidden text-xs bg-white/20 px-3 py-1 rounded-full font-bold"></span>
+                <button id="btn-pw" onclick="openPasswordModal()" class="hidden text-xs bg-indigo-800 hover:bg-indigo-900 px-3 py-1.5 rounded text-white font-bold transition">🔑 كلمة المرور</button>
+                <button id="btn-logout" onclick="logout()" class="hidden text-xs bg-red-500 hover:bg-red-600 px-3 py-1.5 rounded text-white font-bold transition">⎋ تسجيل الخروج</button>
+                <button id="btn-tests" onclick="runSystemTests()" class="bg-amber-500 hover:bg-amber-600 text-xs px-3 py-1.5 rounded text-white font-bold transition">🧪 تشغيل وحدة الاختبارات الآلية</button>
+                <span class="text-xs bg-indigo-800 px-3 py-1 rounded-full border border-indigo-600">Off-line Ready</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Navigation Bar -->
+    <div class="bg-white border-b shadow-sm no-print">
+        <div class="container mx-auto px-4 flex gap-1 overflow-x-auto py-2">
+            <button onclick="switchTab('tab-attendance')" id="btn-attendance" class="nav-btn bg-indigo-50 text-indigo-700 font-bold px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>📷</span> تسجيل الحضور QR
+            </button>
+            <button onclick="switchTab('tab-designer')" id="btn-designer" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>🎨</span> مصمم هوية الطالب
+            </button>
+            <button onclick="switchTab('tab-students')" id="btn-students" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>👨‍🎓</span> إدارة الطلاب
+            </button>
+            <button onclick="switchTab('tab-reports')" id="btn-reports" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>📊</span> السجلات والتقارير
+            </button>
+            <button onclick="switchTab('tab-trep')" id="btn-trep" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>📚</span> <span id="btn-trep-label">التقارير</span>
+            </button>
+            <button onclick="switchTab('tab-holidays')" id="btn-holidays" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>🌴</span> إدارة العطل
+            </button>
+            <button onclick="switchTab('tab-leaves')" id="btn-leaves" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>🏥</span> إجازات الطلاب
+            </button>
+            <button onclick="switchTab('tab-users')" id="btn-users" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>🔐</span> المستخدمون
+            </button>
+            <button onclick="switchTab('tab-settings')" id="btn-settings" class="nav-btn hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 shrink-0">
+                <span>⚙️</span> الإعدادات والنسخ الاحتياطي
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Content Body -->
+    <main class="container mx-auto px-4 py-6 flex-grow flex flex-col no-print">
+
+        <!-- TAB 1: ATTENDANCE SCANNER -->
+        <section id="tab-attendance" class="tab-content">
+            <div class="flex items-center justify-between mb-4 border-b pb-2">
+                <h2 class="text-xl font-bold text-gray-800">تسجيل الحضور عبر QR</h2>
+                <button id="sound-toggle-btn" onclick="toggleSound()" class="text-sm border rounded-lg px-3 py-1 bg-white hover:bg-gray-50"></button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 bg-white p-4 rounded-xl border shadow-sm">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">نوع الدوام</label>
+                    <select id="scan-shift" class="w-full border rounded-lg px-3 py-2 bg-gray-50 focus:bg-white">
+                        <option value="صباحي">صباحي</option>
+                        <option value="عصري">عصري</option>
+                        <option value="مسائي">مسائي</option>
+                    </select>
+                </div>
+                <div id="scan-type-container">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">نوع الحضور</label>
+                    <select id="scan-type" onchange="toggleLessonSelect()" class="w-full border rounded-lg px-3 py-2 bg-gray-50 focus:bg-white">
+                        <option value="daily">حضور يومي رئيسي</option>
+                        <option value="lesson">حضور درس معين</option>
+                    </select>
+                </div>
+                <div id="lesson-select-container" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الدرس</label>
+                    <select id="scan-lesson" class="w-full border rounded-lg px-3 py-2 bg-gray-50 focus:bg-white">
+                        <option value="الدرس الأول">الدرس الأول</option>
+                        <option value="الدرس الثاني">الدرس الثاني</option>
+                        <option value="الدرس الثالث">الدرس الثالث</option>
+                        <option value="الدرس الرابع">الدرس الرابع</option>
+                        <option value="الدرس الخامس">الدرس الخامس</option>
+                        <option value="الدرس السادس">الدرس السادس</option>
+                    </select>
+                </div>
+                <div id="subject-select-container" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">المادة</label>
+                    <select id="scan-subject" class="w-full border rounded-lg px-3 py-2 bg-gray-50 focus:bg-white"></select>
+                </div>
+                <div id="lesson-class-container" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الصف</label>
+                    <select id="scan-class" onchange="refreshLessonSectionOptions()" class="w-full border rounded-lg px-3 py-2 bg-gray-50 focus:bg-white"><option value="الكل">كل الصفوف</option></select>
+                </div>
+                <div id="lesson-section-container" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الشعبة</label>
+                    <select id="scan-section" class="w-full border rounded-lg px-3 py-2 bg-gray-50 focus:bg-white"><option value="الكل">كل الشعب</option></select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="flex flex-col items-center border-2 border-dashed border-indigo-200 rounded-xl p-6 bg-white shadow-sm">
+                    <label class="block text-sm font-semibold mb-2">إدخال رمز QR أو القارئ اليدوي</label>
+                    <input type="text" id="qr-input-field" placeholder="انقر هنا للتسجيل" class="w-full border border-indigo-300 rounded-lg p-3 text-center mb-3 focus:ring-2 focus:ring-indigo-500 outline-none text-lg font-bold" autofocus>
+                    <div class="flex flex-wrap justify-center gap-2 mb-3 w-full">
+                        <button type="button" id="camera-toggle-btn" onclick="toggleAttendanceCamera()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg px-5 py-2.5 shadow-sm">📷 تشغيل الكاميرا</button>
+                    </div>
+                    <p id="camera-status" class="text-xs text-gray-500 text-center mb-3" role="status" aria-live="polite">الكاميرا متوقفة. اضغط تشغيل الكاميرا لبدء مسح QR.</p>
+                    <div id="reader" class="w-full max-w-xs rounded-lg overflow-hidden mb-4 border"></div>
+                    <p class="text-xs text-gray-500 text-center">يمكن استخدام الكاميرا أو قارئ QR اليدوي المتصل بالكمبيوتر دون حاجة للإنترنت.</p>
+                </div>
+
+                <div class="flex flex-col justify-center items-center border rounded-xl p-6 bg-white shadow-sm min-h-[280px]" id="scan-result-card">
+                    <div id="scan-placeholder" class="text-gray-400 text-center">
+                        <svg class="w-16 h-16 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <p>بانتظار قراءة رمز QR...</p>
+                    </div>
+                    <div id="scan-success-details" class="hidden w-full text-center">
+                        <div class="inline-block p-2 bg-green-100 text-green-700 font-bold rounded-full mb-3 text-sm">✓ تم تسجيل الحضور بنجاح</div>
+                        <img id="scanned-student-img" class="w-24 h-24 object-cover rounded-full mx-auto border-2 border-indigo-500 mb-3 shadow">
+                        <h3 class="text-xl font-bold" id="scanned-student-name">-</h3>
+                        <p class="text-sm text-gray-600 mb-1">الرقم التسلسلي: <span id="scanned-student-id" class="font-bold">-</span></p>
+                        <p class="text-sm text-gray-600">الصف: <span id="scanned-student-class" class="font-bold">-</span> | الشعبة: <span id="scanned-student-section" class="font-bold">-</span></p>
+                        <div class="mt-4 text-xs text-gray-400" id="scanned-timestamp"></div>
+                    </div>
+                    <div id="scan-error-details" class="hidden w-full text-center">
+                        <div class="inline-block p-2 bg-red-100 text-red-700 font-bold rounded-full mb-3 text-sm">✕ تنبيه</div>
+                        <p class="text-red-600 font-semibold text-lg" id="scan-error-msg">-</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: VISUAL ID CARD DESIGNER -->
+        <section id="tab-designer" class="tab-content hidden flex-grow flex flex-col">
+            <!-- Designer Controls Bar -->
+            <div class="bg-white p-4 rounded-xl border shadow-sm mb-4 flex flex-wrap gap-3 justify-between items-center">
+                <!-- Left: Template Selection & Global Controls -->
+                <div class="flex items-center gap-3 flex-wrap">
+                    <span class="font-bold text-sm text-gray-700">القالب:</span>
+                    <select id="designer-template-select" onchange="loadSelectedTemplate()" class="border rounded-lg px-3 py-1.5 text-sm bg-gray-50 font-medium">
+                        <!-- Populated dynamically -->
+                    </select>
+                    <button onclick="createNewTemplatePrompt()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">قالب جديد</button>
+                    <button onclick="saveCurrentTemplate()" class="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">حفظ القالب</button>
+                    <button onclick="setDefaultTemplate()" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">تعيين كافتراضي</button>
+                    <div class="flex items-center gap-1 border rounded-lg p-1 bg-gray-50">
+                        <button id="designer-front-btn" onclick="switchDesignerSide('front')" class="bg-indigo-600 text-white px-3 py-1.5 rounded text-xs font-bold">الوجه الأمامي</button>
+                        <button id="designer-back-btn" onclick="switchDesignerSide('back')" class="px-3 py-1.5 rounded text-xs font-bold text-gray-700">الوجه الخلفي</button>
+                    </div>
+                </div>
+
+                <!-- Right: Undo/Redo & Preview Student -->
+                <div class="flex items-center gap-3 flex-wrap">
+                    <button onclick="designerUndo()" class="border px-3 py-1.5 rounded text-xs hover:bg-gray-100">↩ تراجع</button>
+                    <button onclick="designerRedo()" class="border px-3 py-1.5 rounded text-xs hover:bg-gray-100">↪ إعادة</button>
+                    <span class="font-bold text-sm text-gray-700 mr-2">معاينة بطالب:</span>
+                    <select id="designer-preview-student" onchange="renderDesignerCanvas()" class="border rounded-lg px-3 py-1.5 text-sm bg-gray-50">
+                        <!-- Populated dynamically -->
+                    </select>
+                    <select class="id-print-mode-select border rounded-lg px-2 py-1.5 text-xs bg-gray-50 font-medium" onchange="setIdPrintMode(this.value)" title="طريقة ترتيب الهوية في الورقة">
+                        <option value="rotate">الهوية: مُدارة 90°</option>
+                        <option value="normal">الهوية: عادية أفقية</option>
+                    </select>
+                    <select class="id-print-quality-select border rounded-lg px-2 py-1.5 text-xs bg-gray-50 font-medium" onchange="setIdPrintQuality(this.value)" title="جودة صور الطباعة">
+                        <option value="draft">الجودة: مسودة سريعة</option>
+                        <option value="normal">الجودة: عادية</option>
+                        <option value="high">الجودة: عالية</option>
+                    </select>
+                    <button onclick="printSingleCardWithSelectedStudent()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">🪪 طباعة هذه الهوية</button>
+                    <button onclick="openBatchPrintModal()" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">🖨️ طباعة جماعية (Batch)</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-grow">
+                <!-- Left Sidebar: Elements Adder & Canvas Settings -->
+                <div class="lg:col-span-3 bg-white p-4 rounded-xl border shadow-sm space-y-5 overflow-y-auto max-h-[750px]">
+                    <div>
+                        <h3 class="font-bold text-sm text-gray-800 border-b pb-2 mb-3">مقاس واتجاه البطاقة</h3>
+                        <div class="space-y-2 text-xs">
+                            <label class="block text-gray-600">المقاس القياسي</label>
+                            <select id="designer-preset-size" onchange="applyPresetSize()" class="w-full border rounded p-1.5 bg-gray-50">
+                                <option value="cr80">بطاقة CR80 القياسية (8.56 سم × 5.40 سم)</option>
+                                <option value="vertical">بطاقة عمودية (5.40 سم × 8.56 سم)</option>
+                                <option value="custom">مقاس مخصص (سم)</option>
+                            </select>
+                            <div class="grid grid-cols-2 gap-2 mt-2">
+                                <div>
+                                    <span>العرض (سم):</span>
+                                    <input type="number" id="designer-card-w" step="0.01" min="1" onchange="updateCanvasDimensions()" class="w-full border rounded p-1">
+                                </div>
+                                <div>
+                                    <span>الارتفاع (سم):</span>
+                                    <input type="number" id="designer-card-h" step="0.01" min="1" onchange="updateCanvasDimensions()" class="w-full border rounded p-1">
+                                </div>
+                            </div>
+                            <div class="mt-2">
+                                <span>لون خلفية البطاقة:</span>
+                                <input type="color" id="designer-card-bg" onchange="updateCanvasBg()" class="w-full h-8 rounded border cursor-pointer mt-1">
+                            </div>
+                            <div class="mt-2 border-t pt-2">
+                                <span class="font-semibold">صورة خلفية الهوية:</span>
+                                <input type="file" accept="image/*" onchange="handleBgImageUpload(event)" class="w-full border rounded p-1 mt-1">
+                                <select id="designer-bg-fit" onchange="updateBgFit()" class="w-full border rounded p-1.5 bg-gray-50 mt-2">
+                                    <option value="100% 100%">تمديد لتملأ الهوية بالكامل</option>
+                                    <option value="cover">تغطية (قص الزائد)</option>
+                                    <option value="contain">احتواء (بدون قص)</option>
+                                </select>
+                                <button onclick="removeBgImage()" class="w-full mt-2 border border-red-300 text-red-600 rounded p-1.5 hover:bg-red-50">🗑️ إزالة صورة الخلفية</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="font-bold text-sm text-gray-800 border-b pb-2 mb-3">إضافة عناصر للهوية</h3>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <button onclick="addElement('schoolName')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ اسم المدرسة</button>
+                            <button onclick="addElement('studyType')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ نوع الدراسة</button>
+                            <button onclick="addElement('academicYear')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ العام الدراسي</button>
+                            <button onclick="addElement('motherName')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ اسم الأم</button>
+                            <button onclick="addElement('issueDate')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ تاريخ الإصدار</button>
+                            <button onclick="addElement('expiryDate')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ تاريخ الانتهاء</button>
+                            <button onclick="addElement('studentPhoto')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ صورة الطالب</button>
+                            <button onclick="addElement('studentName')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ اسم الطالب</button>
+                            <button onclick="addElement('seqId')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ رقم التسلسل</button>
+                            <button onclick="addElement('classSection')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ الصف والشعبة</button>
+                            <button onclick="addElement('dobYear')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ سنة التولد</button>
+                            <button onclick="addElement('parentPhone')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ هاتف ولي الأمر</button>
+                            <button onclick="addElement('studentPhone')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ هاتف الطالب</button>
+                            <button onclick="addElement('qrCode')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ رمز QR</button>
+                            <button onclick="addElement('barcode')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ باركود محاكي</button>
+                            <button onclick="addElement('logo')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ شعار المدرسة</button>
+                            <button onclick="addElement('customText')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ نص حر مخصص</button>
+                            <button onclick="addElement('shape')" class="p-2 border rounded hover:bg-indigo-50 hover:border-indigo-300 text-right">+ مستطيل/خط</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Center: Interactive Canvas Visual Area -->
+                <div class="lg:col-span-6 bg-white p-4 rounded-xl border shadow-sm flex flex-col items-center justify-center min-h-[500px]" id="designer-canvas-container">
+                    <div class="text-xs text-gray-400 mb-2 no-print">مساحة التصميم البصرية الحية (انقر أو اسحب أي عنصر للتحكم بخصائصه)</div>
+                    <div id="designer-canvas" class="id-card-rendered relative border border-gray-400 shadow-2xl rounded-lg">
+                        <!-- Canvas elements injected dynamically -->
+                    </div>
+                </div>
+
+                <!-- Right Sidebar: Selected Element Inspector -->
+                <div class="lg:col-span-3 bg-white p-4 rounded-xl border shadow-sm space-y-4 overflow-y-auto max-h-[750px]">
+                    <h3 class="font-bold text-sm text-gray-800 border-b pb-2">خصائص العنصر المحدد</h3>
+                    <div id="element-inspector-empty" class="text-xs text-gray-400 text-center py-8">
+                        لم يتم تحديد أي عنصر. قم بنقر عنصر داخل بطاقة التصميم لتعديله.
+                    </div>
+                    <div id="element-inspector-form" class="space-y-3 text-xs hidden">
+                        <div>
+                            <span class="font-semibold text-gray-700">نوع العنصر:</span>
+                            <span id="inspector-type" class="font-bold text-indigo-600 mr-1"></span>
+                        </div>
+
+                        <!-- Text Custom Content (if custom text) -->
+                        <div id="inspector-text-content-box" class="hidden">
+                            <label class="block font-medium mb-1">محتوى النص</label>
+                            <input type="text" id="inspector-text-val" oninput="updateSelectedElementProperty('content', this.value)" class="w-full border rounded p-1.5">
+                        </div>
+
+                        <!-- Logo Upload (if logo) -->
+                        <div id="inspector-logo-box" class="hidden">
+                            <label class="block font-medium mb-1">صورة الشعار</label>
+                            <input type="file" accept="image/*" onchange="handleLogoUpload(event)" class="w-full border rounded p-1">
+                        </div>
+
+                        <!-- Label (title) Controls -->
+                        <div id="inspector-label-box" class="hidden space-y-2 border rounded p-2 bg-indigo-50">
+                            <label class="flex items-center gap-2 font-medium">
+                                <input type="checkbox" id="inspector-show-label" onchange="updateSelectedElementProperty('showLabel', this.checked)">
+                                إظهار العنوان في الهوية
+                            </label>
+                            <div>
+                                <label class="block font-medium mb-1">نص العنوان (مثال: الاسم)</label>
+                                <input type="text" id="inspector-label-text" oninput="updateSelectedElementProperty('label', this.value)" class="w-full border rounded p-1.5 bg-white">
+                            </div>
+                        </div>
+
+                        <!-- Date Controls (issue / expiry) -->
+                        <div id="inspector-date-box" class="hidden border rounded p-2 bg-amber-50">
+                            <label class="block font-medium mb-1">التاريخ</label>
+                            <input type="date" id="inspector-date-val" onchange="updateSelectedElementProperty('dateValue', this.value)" class="w-full border rounded p-1.5 bg-white">
+                            <p class="text-[11px] text-gray-500 mt-1">اتركه فارغاً: الإصدار = تاريخ اليوم، والانتهاء = بعد سنة من اليوم.</p>
+                        </div>
+
+                        <!-- Font Controls -->
+                        <div id="inspector-font-controls" class="space-y-2">
+                            <div>
+                                <label class="block font-medium mb-1">نوع الخط</label>
+                                <select id="inspector-font-family" onchange="updateSelectedElementProperty('fontFamily', this.value)" class="w-full border rounded p-1 bg-gray-50">
+                                    <option value="Tajawal">Tajawal</option>
+                                    <option value="Cairo">Cairo</option>
+                                    <option value="Amiri">Amiri</option>
+                                    <option value="Arial">Arial</option>
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block font-medium">الحجم (px)</label>
+                                    <input type="number" id="inspector-font-size" oninput="updateSelectedElementProperty('fontSize', parseInt(this.value))" class="w-full border rounded p-1">
+                                </div>
+                                <div>
+                                    <label class="block font-medium">اللون</label>
+                                    <input type="color" id="inspector-color" onchange="updateSelectedElementProperty('color', this.value)" class="w-full h-7 border rounded cursor-pointer">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block font-medium">السمك</label>
+                                    <select id="inspector-font-weight" onchange="updateSelectedElementProperty('fontWeight', this.value)" class="w-full border rounded p-1">
+                                        <option value="normal">عادي</option>
+                                        <option value="bold">عريض</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-medium">المحاذاة</label>
+                                    <select id="inspector-text-align" onchange="updateSelectedElementProperty('textAlign', this.value)" class="w-full border rounded p-1">
+                                        <option value="right">يمين</option>
+                                        <option value="center">وسط</option>
+                                        <option value="left">يسار</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Image Border Controls (for Photo) -->
+                        <div id="inspector-photo-controls" class="space-y-2 hidden">
+                            <div>
+                                <label class="block font-medium mb-1">شكل الإطار</label>
+                                <select id="inspector-border-radius" onchange="updateSelectedElementProperty('borderRadius', this.value)" class="w-full border rounded p-1">
+                                    <option value="0px">مربع</option>
+                                    <option value="8px">حواف دائرية خفيفة</option>
+                                    <option value="9999px">دائري كامل</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-medium mb-1">لون الحد الخارجي</label>
+                                <input type="color" id="inspector-border-color" onchange="updateSelectedElementProperty('borderColor', this.value)" class="w-full h-7 border rounded cursor-pointer">
+                            </div>
+                        </div>
+
+                        <!-- Shape Controls -->
+                        <div id="inspector-shape-controls" class="space-y-2 hidden">
+                            <div>
+                                <label class="block font-medium mb-1">لون التعبئة</label>
+                                <input type="color" id="inspector-shape-bg" onchange="updateSelectedElementProperty('backgroundColor', this.value)" class="w-full h-7 border rounded cursor-pointer">
+                            </div>
+                        </div>
+
+                        <!-- Dimensions & Position -->
+                        <div class="grid grid-cols-2 gap-2 border-t pt-2">
+                            <div>
+                                <label class="block font-medium">الموضع X (سم)</label>
+                                <input type="number" id="inspector-pos-x" step="0.01" onchange="updateSelectedElementCm('x', this.value)" class="w-full border rounded p-1">
+                            </div>
+                            <div>
+                                <label class="block font-medium">الموضع Y (سم)</label>
+                                <input type="number" id="inspector-pos-y" step="0.01" onchange="updateSelectedElementCm('y', this.value)" class="w-full border rounded p-1">
+                            </div>
+                            <div>
+                                <label class="block font-medium">العرض W (سم)</label>
+                                <input type="number" id="inspector-size-w" step="0.01" onchange="updateSelectedElementCm('w', this.value)" class="w-full border rounded p-1">
+                            </div>
+                            <div>
+                                <label class="block font-medium">الارتفاع H (سم)</label>
+                                <input type="number" id="inspector-size-h" step="0.01" onchange="updateSelectedElementCm('h', this.value)" class="w-full border rounded p-1">
+                            </div>
+                        </div>
+
+                        <!-- Layer Order & Delete -->
+                        <div class="border-t pt-3 flex flex-col gap-2">
+                            <div class="grid grid-cols-2 gap-2">
+                                <button onclick="moveLayer('up')" class="border p-1.5 rounded hover:bg-gray-100">⬆ تقديم طبقة</button>
+                                <button onclick="moveLayer('down')" class="border p-1.5 rounded hover:bg-gray-100">⬇ تأخير طبقة</button>
+                            </div>
+                            <button onclick="deleteSelectedElement()" class="bg-red-600 hover:bg-red-700 text-white p-2 rounded font-semibold">🗑️ حذف هذا العنصر</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: STUDENTS MANAGEMENT -->
+        <section id="tab-students" class="tab-content hidden">
+            <div class="flex justify-between items-center mb-4 border-b pb-2">
+                <div class="flex items-center gap-3 flex-wrap">
+                    <h2 class="text-xl font-bold text-gray-800">إدارة بيانات الطلاب</h2>
+                    <span id="students-academic-year-badge" class="text-xs bg-indigo-100 text-indigo-800 border border-indigo-200 px-3 py-1 rounded-full font-semibold"></span>
+                </div>
+                <button onclick="openStudentModal()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition">
+                    + إضافة طالب جديد
+                </button>
+            </div>
+
+            <div class="overflow-x-auto bg-white rounded-xl border shadow-sm">
+                <table class="w-max min-w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-700 text-xs uppercase border-b">
+                            <th class="p-3">الصورة</th>
+                            <th class="p-3">رقم التسلسل</th>
+                            <th class="p-3">الباركود <button onclick="printBarcodes()" class="mr-1 text-xs border rounded px-2 py-0.5 normal-case font-normal bg-white hover:bg-gray-100">🖨️ طباعة الكل</button></th>
+                            <th class="p-3">الاسم الكامل</th>
+                            <th class="p-3">اسم الأم</th>
+                            <th class="p-3">الصف والشعبة</th>
+                            <th class="p-3">العام الدراسي</th>
+                            <th class="p-3">هاتف الطالب</th>
+                            <th class="p-3">هاتف ولي الأمر</th>
+                            <th class="p-3">سنة التولد</th>
+                            <th class="p-3 text-center">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="students-table-body" class="divide-y text-sm">
+                        <!-- Populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 4: REPORTS & ATTENDANCE -->
+        <section id="tab-reports" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">سجلات الحضور والتقارير</h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 bg-white p-4 rounded-xl border shadow-sm">
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">نوع التقرير</label>
+                    <select id="report-kind" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50 font-bold">
+                        <option value="full">📋 تقرير شامل (بيانات الطالب + الحضور + الغياب + الدروس)</option>
+                        <option value="present">✅ تقرير الحضور فقط</option>
+                        <option value="absent">❌ تقرير الغياب فقط</option>
+                        <option value="daily">📅 تقرير يومي تفصيلي (سجل كل طالب في كل يوم)</option>
+                        <option value="bydate">🗓️ تقرير الأيام (ملخص كل يوم + العطل)</option>
+                        <option value="leaves">🏥 تقرير الإجازات</option>
+                        <option value="lessons">📚 تقرير حسب الدروس</option>
+                        <option value="subjects">🧮 تقرير حسب المواد</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">فترة التقرير</label>
+                    <select id="report-period" onchange="toggleReportPeriod(); renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50 font-bold">
+                        <option value="day">اليوم</option>
+                        <option value="week">الأسبوع</option>
+                        <option value="month">الشهر</option>
+                        <option value="year">السنة</option>
+                        <option value="custom">مخصص</option>
+                    </select>
+                </div>
+                <div id="report-custom-box" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 md:col-span-2">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">من تاريخ</label>
+                        <input type="date" id="report-from" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">إلى تاريخ</label>
+                        <input type="date" id="report-to" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">نوع الدوام</label>
+                    <select id="report-shift" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="الكل">الكل</option>
+                        <option value="صباحي">صباحي</option>
+                        <option value="عصري">عصري</option>
+                        <option value="مسائي">مسائي</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الصف</label>
+                    <select id="report-class" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="الكل">الكل</option><option value="الأول الابتدائي">الأول الابتدائي</option><option value="الثاني الابتدائي">الثاني الابتدائي</option><option value="الثالث الابتدائي">الثالث الابتدائي</option><option value="الرابع الابتدائي">الرابع الابتدائي</option><option value="الخامس الابتدائي">الخامس الابتدائي</option><option value="السادس الابتدائي">السادس الابتدائي</option><option value="الأول المتوسط">الأول المتوسط</option><option value="الثاني المتوسط">الثاني المتوسط</option><option value="الثالث المتوسط">الثالث المتوسط</option><option value="الرابع الإعدادي">الرابع الإعدادي</option><option value="الخامس الإعدادي">الخامس الإعدادي</option><option value="السادس الإعدادي">السادس الإعدادي</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الشعبة</label>
+                    <input type="text" id="report-section" oninput="renderAttendanceReport()" placeholder="الكل" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">نوع السجل</label>
+                    <select id="report-type" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="daily">الحضور اليومي العام</option>
+                        <option value="alllessons">كل الدروس</option><option value="الدرس الأول">الدرس الأول</option><option value="الدرس الثاني">الدرس الثاني</option><option value="الدرس الثالث">الدرس الثالث</option><option value="الدرس الرابع">الدرس الرابع</option><option value="الدرس الخامس">الدرس الخامس</option><option value="الدرس السادس">الدرس السادس</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">المادة</label>
+                    <select id="report-subject" onchange="renderAttendanceReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50"><option value="الكل">الكل</option></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">بحث باسم الطالب / الرقم</label>
+                    <input type="text" id="report-search" oninput="renderAttendanceReport()" placeholder="ابحث..." class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div class="flex items-end gap-2 md:col-span-2">
+                    <button onclick="printReport()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">🖨️ طباعة التقرير</button>
+                    <button onclick="exportReportCSV()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">📥 تصدير Excel (CSV)</button>
+                    <div id="holiday-badge" class="hidden flex-grow bg-yellow-100 text-yellow-800 p-2 rounded-lg text-xs font-semibold text-center border border-yellow-300">
+                        🌴 هذا اليوم عطلة مدرسية
+                    </div>
+                </div>
+            </div>
+
+            <div id="report-summary" class="mb-4 text-sm bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-lg p-3"></div>
+
+            <div class="overflow-x-auto bg-white rounded-xl border shadow-sm">
+                <table id="report-table" class="w-full text-right border-collapse">
+                    <thead>
+                        <tr id="reports-thead-row" class="bg-gray-50 text-gray-700 text-xs uppercase border-b"></tr>
+                    </thead>
+                    <tbody id="reports-table-body" class="divide-y text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 5: HOLIDAYS -->
+        <section id="tab-holidays" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">إدارة أيام العطل المدرسية</h2>
+            
+            <div class="flex flex-col md:flex-row gap-4 mb-6 bg-white p-4 rounded-xl border shadow-sm items-end">
+                <div class="flex-grow">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">تاريخ العطلة</label>
+                    <input type="date" id="holiday-date-input" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div class="flex-grow">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">سبب العطلة / الوصف</label>
+                    <input type="text" id="holiday-desc-input" placeholder="مثال: عطلة رسمية / رأس السنة" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <button onclick="addHoliday()" class="bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-green-700 transition">
+                    + إضافة عطلة
+                </button>
+            </div>
+
+            <div class="overflow-x-auto bg-white rounded-xl border shadow-sm">
+                <table class="w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-700 text-xs uppercase border-b">
+                            <th class="p-3">التاريخ</th>
+                            <th class="p-3">الوصف</th>
+                            <th class="p-3 text-center">إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody id="holidays-table-body" class="divide-y text-sm">
+                        <!-- Populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB: STUDENT LEAVES -->
+        <section id="tab-leaves" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">إجازات الطلاب</h2>
+            <p class="text-xs text-gray-500 mb-3">الطالب في إجازة لا يُحتسب غائباً في التقارير، ولا يُسجَّل له حضور بالمسح خلال فترة إجازته.</p>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 bg-white p-4 rounded-xl border shadow-sm">
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الطالب (اكتب الاسم أو الرقم ثم اخترْه)</label>
+                    <input type="text" id="leave-student" list="leave-student-list" placeholder="ابحث عن طالب..." class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                    <datalist id="leave-student-list"></datalist>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">نوع الإجازة</label>
+                    <select id="leave-type" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="مرضية">مرضية</option>
+                        <option value="اعتيادية">اعتيادية</option>
+                        <option value="ظرف عائلي / طارئ">ظرف عائلي / طارئ</option>
+                        <option value="مهمة رسمية">مهمة رسمية</option>
+                        <option value="أخرى">أخرى</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">من تاريخ</label>
+                    <input type="date" id="leave-from" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">إلى تاريخ</label>
+                    <input type="date" id="leave-to" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">ملاحظات (اختياري)</label>
+                    <input type="text" id="leave-notes" placeholder="مثال: تقرير طبي مرفق" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div class="flex items-end">
+                    <button onclick="addLeave()" class="w-full bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-green-700 transition">+ إضافة إجازة</button>
+                </div>
+            </div>
+
+            <div class="mb-3 flex items-center gap-2 text-sm">
+                <label class="font-medium text-gray-700">عرض:</label>
+                <select id="leave-filter" onchange="loadLeaves()" class="border rounded-lg px-3 py-1.5 bg-white">
+                    <option value="الكل">الكل</option>
+                    <option value="جارية">الجارية الآن</option>
+                    <option value="قادمة">القادمة</option>
+                    <option value="منتهية">المنتهية</option>
+                </select>
+            </div>
+
+            <div class="overflow-x-auto bg-white rounded-xl border shadow-sm">
+                <table class="w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-700 text-xs uppercase border-b">
+                            <th class="p-3">التسلسل</th>
+                            <th class="p-3">الطالب</th>
+                            <th class="p-3">النوع</th>
+                            <th class="p-3">من</th>
+                            <th class="p-3">إلى</th>
+                            <th class="p-3 text-center">الأيام</th>
+                            <th class="p-3">الحالة</th>
+                            <th class="p-3">ملاحظات</th>
+                            <th class="p-3 text-center">إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaves-table-body" class="divide-y text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 6: SETTINGS & BACKUP -->
+        <section id="tab-settings" class="tab-content hidden">
+            <h2 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">الإعدادات والنسخ الاحتياطي</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <form id="settings-form" onsubmit="saveSettings(event)" class="bg-white p-6 rounded-xl border shadow-sm space-y-4">
+                    <h3 class="font-bold text-lg border-b pb-2 text-gray-800">بيانات المدرسة العامة</h3>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">اسم المدرسة</label>
+                        <input type="text" id="setting-school-name" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">نوع الدراسة</label>
+                        <input type="text" id="setting-study-type" required placeholder="مثال: حكومي / بنين" class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">العام الدراسي</label>
+                        <input type="text" id="setting-academic-year" placeholder="مثال: 2026-2027" class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">المواد الدراسية (مادة في كل سطر)</label>
+                        <textarea id="setting-subjects" rows="5" class="w-full border rounded-lg px-3 py-2 text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">أيام العطلة الأسبوعية (لا تُحتسب غياباً في التقارير)</label>
+                        <div class="flex flex-wrap gap-3 text-sm">
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-0"> الأحد</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-1"> الاثنين</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-2"> الثلاثاء</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-3"> الأربعاء</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-4"> الخميس</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-5"> الجمعة</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" id="weekend-6"> السبت</label>
+                        </div>
+                    </div>
+                    <button type="submit" class="bg-indigo-600 text-white px-6 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition">
+                        حفظ الإعدادات
+                    </button>
+                </form>
+
+                <div class="bg-white p-6 rounded-xl border shadow-sm space-y-4">
+                    <h3 class="font-bold text-lg border-b pb-2 text-gray-800">النسخ الاحتياطي والاستعادة</h3>
+                    <p class="text-xs text-gray-600">يمكنك تصدير كافة بيانات الطلاب وقوالب التصميم والسجلات إلى ملف محلي للنسخ الاحتياطي أو النقل لجهاز آخر.</p>
+                    <div class="flex gap-3">
+                        <button onclick="exportBackupJSON()" class="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-green-700 transition">
+                            📥 تصدير ملف النسخة الاحتياطية
+                        </button>
+                        <label class="bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-amber-700 transition cursor-pointer inline-block">
+                            📤 استعادة من ملف JSON
+                            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB: USERS (ADMIN ONLY) -->
+        <section id="tab-users" class="tab-content hidden">
+            <div class="flex justify-between items-center mb-4 border-b pb-2">
+                <h2 class="text-xl font-bold text-gray-800">المستخدمون والمدرسون</h2>
+                <button onclick="openUserModal()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition">+ إضافة مدرس</button>
+            </div>
+            <p class="text-xs text-gray-500 mb-3">حدّد لكل مدرس اسم مستخدم وكلمة مرور والصفوف والشعب التي يدرّسها. يرى المدرس بعد الدخول: تسجيل الحضور، إدارة طلابه، وتقرير دروسه فقط.</p>
+            <div class="overflow-x-auto bg-white rounded-xl border shadow-sm">
+                <table class="w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-700 text-xs border-b">
+                            <th class="p-3">الاسم</th>
+                            <th class="p-3">اسم المستخدم</th>
+                            <th class="p-3">الصلاحية</th>
+                            <th class="p-3">المادة</th>
+                            <th class="p-3">الصفوف والشعب</th>
+                            <th class="p-3">الحالة</th>
+                            <th class="p-3 text-center">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="users-table-body" class="divide-y text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB: LESSON ATTENDANCE REPORT (TEACHER / ADMIN) -->
+        <section id="tab-trep" class="tab-content hidden">
+            <h2 id="trep-title" class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">تقرير حضور دروسي</h2>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 bg-white p-4 rounded-xl border shadow-sm">
+                <div id="trep-teacher-box" class="hidden col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">المدرس</label>
+                    <select id="trep-teacher" onchange="trepTeacherChanged()" class="w-full border rounded-lg px-3 py-2 bg-gray-50 font-bold"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الفترة</label>
+                    <select id="trep-period" onchange="trepPeriodChanged()" class="w-full border rounded-lg px-3 py-2 bg-gray-50 font-bold">
+                        <option value="day">اليوم</option>
+                        <option value="week">الأسبوع</option>
+                        <option value="month" selected>الشهر</option>
+                        <option value="year">السنة</option>
+                        <option value="custom">مخصص</option>
+                    </select>
+                </div>
+                <div id="trep-custom-box" class="hidden col-span-2 grid grid-cols-2 gap-2">
+                    <div><label class="block text-sm font-medium text-gray-700 mb-1">من تاريخ</label><input type="date" id="trep-from" onchange="renderTeacherReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50"></div>
+                    <div><label class="block text-sm font-medium text-gray-700 mb-1">إلى تاريخ</label><input type="date" id="trep-to" onchange="renderTeacherReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50"></div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الصف</label>
+                    <select id="trep-class" onchange="trepClassChanged()" class="w-full border rounded-lg px-3 py-2 bg-gray-50"><option value="الكل">كل الصفوف</option></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الشعبة</label>
+                    <select id="trep-section" onchange="renderTeacherReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50"><option value="الكل">كل الشعب</option></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">المادة</label>
+                    <select id="trep-subject" onchange="renderTeacherReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50"><option value="الكل">كل المواد</option></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">بحث بالاسم / الرقم</label>
+                    <input type="text" id="trep-search" oninput="renderTeacherReport()" placeholder="ابحث..." class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">شكل التقرير</label>
+                    <select id="trep-mode" onchange="renderTeacherReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="detail">تفصيلي (سطر لكل طالب في كل درس)</option>
+                        <option value="summary">ملخص (سطر لكل طالب)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">الترتيب (التفصيلي)</label>
+                    <select id="trep-sort" onchange="renderTeacherReport()" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="date">حسب التاريخ</option>
+                        <option value="student">حسب الطالب</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">اتجاه الورقة عند الطباعة</label>
+                    <select id="trep-orient" class="w-full border rounded-lg px-3 py-2 bg-gray-50">
+                        <option value="portrait">عمودي (أكبر عدد من الصفوف)</option>
+                        <option value="landscape">أفقي</option>
+                    </select>
+                </div>
+                <div class="flex items-end gap-2 col-span-2">
+                    <button onclick="printTeacherReport()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">🖨️ طباعة / PDF</button>
+                    <button onclick="exportTeacherReportExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">📥 تصدير Excel</button>
+                </div>
+            </div>
+
+            <div id="trep-summary" class="mb-4 text-sm bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-lg p-3"></div>
+            <div id="trep-table-wrap" class="overflow-x-auto bg-white rounded-xl border shadow-sm"></div>
+        </section>
+
+    </main>
+
+    <!-- USER MODAL (ADD / EDIT TEACHER) -->
+    <div id="user-modal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center hidden z-50 no-print">
+        <div class="bg-white rounded-xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+            <h3 class="text-lg font-bold mb-4 border-b pb-2" id="user-modal-title">إضافة مدرس جديد</h3>
+            <form id="user-form" onsubmit="saveUser(event)" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">اسم المدرس</label>
+                        <input type="text" id="u-name" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">اسم المستخدم (للدخول)</label>
+                        <input type="text" id="u-username" required class="w-full border rounded-lg px-3 py-2" dir="ltr" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">كلمة المرور</label>
+                        <input type="text" id="u-password" class="w-full border rounded-lg px-3 py-2" dir="ltr" autocomplete="new-password">
+                        <p id="u-password-hint" class="text-[11px] text-gray-500 mt-1"></p>
+                    </div>
+                    <div class="flex items-end pb-2">
+                        <label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" id="u-active" checked> الحساب فعّال</label>
+                    </div>
+                </div>
+                <div id="u-teacher-fields" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">المادة (اختياري — تُثبَّت عند تسجيل الحضور)</label>
+                        <select id="u-subject" class="w-full border rounded-lg px-3 py-2 bg-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-gray-800 mb-1">الصفوف والشعب المسموحة (يمكن اختيار أكثر من صف)</label>
+                        <div id="u-assign-box" class="space-y-2 max-h-64 overflow-y-auto bg-gray-50 border rounded-lg p-2"></div>
+                        <div class="flex flex-wrap items-center gap-2 mt-2 text-xs">
+                            <span class="text-gray-600">إضافة يدوية:</span>
+                            <select id="u-class-select" class="border rounded-lg px-2 py-1.5 bg-white"></select>
+                            <input type="text" id="u-section-input" placeholder="الشعبة" class="border rounded-lg px-2 py-1.5 w-24">
+                            <button type="button" onclick="addManualAssign()" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg">+ إضافة</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-4 border-t">
+                    <button type="button" onclick="closeUserModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-100">إغلاق</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- PASSWORD MODAL -->
+    <div id="pw-modal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center hidden z-50 no-print">
+        <div class="bg-white rounded-xl p-6 w-full max-w-sm">
+            <h3 class="text-lg font-bold mb-4 border-b pb-2">🔑 تغيير كلمة المرور</h3>
+            <form id="pw-form" onsubmit="savePassword(event)" class="space-y-3">
+                <div><label class="block text-sm font-medium mb-1">كلمة المرور الحالية</label><input type="password" id="pw-old" required class="w-full border rounded-lg px-3 py-2" dir="ltr"></div>
+                <div><label class="block text-sm font-medium mb-1">كلمة المرور الجديدة</label><input type="password" id="pw-new" required class="w-full border rounded-lg px-3 py-2" dir="ltr"></div>
+                <div><label class="block text-sm font-medium mb-1">تأكيد كلمة المرور الجديدة</label><input type="password" id="pw-new2" required class="w-full border rounded-lg px-3 py-2" dir="ltr"></div>
+                <div class="flex justify-end gap-2 pt-3 border-t">
+                    <button type="button" onclick="closePasswordModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-100">إغلاق</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- STUDENT MODAL (ADD / EDIT) -->
+    <div id="student-modal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center hidden z-50 no-print">
+        <div class="bg-white rounded-xl p-6 w-full max-w-xl max-h-[90vh] overflow-y-auto">
+            <h3 class="text-lg font-bold mb-4 border-b pb-2" id="modal-student-title">إضافة طالب جديد</h3>
+            <form id="student-form" onsubmit="saveStudent(event)" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">رقم التسلسل (تلقائي)</label>
+                        <input type="text" id="student-seq-id" required readonly class="w-full border rounded-lg px-3 py-2 bg-gray-100 text-gray-600 font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">اسم الطالب الكامل</label>
+                        <input type="text" id="student-name" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">اسم الأم</label>
+                        <input type="text" id="student-mother-name" class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">الصف الدراسي</label>
+                        <select id="student-class" required class="w-full border rounded-lg px-3 py-2 bg-white">
+                            <option value="الأول الابتدائي">الأول الابتدائي</option>
+                            <option value="الثاني الابتدائي">الثاني الابتدائي</option>
+                            <option value="الثالث الابتدائي">الثالث الابتدائي</option>
+                            <option value="الرابع الابتدائي">الرابع الابتدائي</option>
+                            <option value="الخامس الابتدائي">الخامس الابتدائي</option>
+                            <option value="السادس الابتدائي">السادس الابتدائي</option>
+                            <option value="الأول المتوسط">الأول المتوسط</option>
+                            <option value="الثاني المتوسط">الثاني المتوسط</option>
+                            <option value="الثالث المتوسط">الثالث المتوسط</option>
+                            <option value="الرابع الإعدادي">الرابع الإعدادي</option>
+                            <option value="الخامس الإعدادي">الخامس الإعدادي</option>
+                            <option value="السادس الإعدادي">السادس الإعدادي</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">الشعبة</label>
+                        <input type="text" id="student-section" placeholder="أ، ب، ج..." required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">رقم هاتف الطالب</label>
+                        <input type="tel" id="student-phone" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">رقم هاتف ولي الأمر</label>
+                        <input type="tel" id="student-parent-phone" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">سنة التولد</label>
+                        <input type="number" id="student-dob-year" min="1990" max="2030" required class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">العام الدراسي</label>
+                        <input type="text" id="student-academic-year" required placeholder="2026-2027" class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">صورة الطالب</label>
+                        <input type="file" id="student-photo-input" accept="image/*" class="w-full border rounded-lg px-3 py-1 text-sm">
+                        <input type="hidden" id="student-photo-base64">
+                        <img id="student-photo-preview" class="hidden w-16 h-16 object-cover rounded-lg border mt-2">
+                    </div>
+                </div>
+                <div class="flex flex-wrap justify-between gap-2 pt-4 border-t">
+                    <button type="button" id="cancel-student-today-attendance" onclick="cancelStudentTodayAttendance()" class="hidden px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700">إلغاء حضور اليوم</button>
+                    <div class="flex gap-2 mr-auto">
+                        <button type="button" onclick="closeStudentModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-100">إغلاق</button>
+                        <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">حفظ الطالب</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- BATCH PRINT MODAL -->
+    <div id="batch-print-modal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center hidden z-50 no-print">
+        <div class="bg-white rounded-xl p-6 w-full max-w-md">
+            <h3 class="text-lg font-bold mb-4 border-b pb-2">الطباعة الجماعية للهويات (Batch Print)</h3>
+            <div class="space-y-4 text-sm">
+                <div>
+                    <label class="block font-medium mb-1">فلترة حسب الصف الدراسي</label>
+                    <select id="batch-filter-class" class="w-full border rounded-lg p-2">
+                        <option value="ALL">جميع الصفوف الدراسية</option>
+                        <option value="الأول الابتدائي">الأول الابتدائي</option>
+                        <option value="الثاني الابتدائي">الثاني الابتدائي</option>
+                        <option value="الثالث الابتدائي">الثالث الابتدائي</option>
+                        <option value="الرابع الابتدائي">الرابع الابتدائي</option>
+                        <option value="الخامس الابتدائي">الخامس الابتدائي</option>
+                        <option value="السادس الابتدائي">السادس الابتدائي</option>
+                        <option value="الأول المتوسط">الأول المتوسط</option>
+                        <option value="الثاني المتوسط">الثاني المتوسط</option>
+                        <option value="الثالث المتوسط">الثالث المتوسط</option>
+                        <option value="الرابع الإعدادي">الرابع الإعدادي</option>
+                        <option value="الخامس الإعدادي">الخامس الإعدادي</option>
+                        <option value="السادس الإعدادي">السادس الإعدادي</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">طريقة الطباعة</label>
+                    <select class="id-print-mode-select w-full border rounded-lg p-2" onchange="setIdPrintMode(this.value)">
+                        <option value="rotate">مُدارة 90° (تملأ الإطار الأفقي)</option>
+                        <option value="normal">عادية أفقية (بدون تدوير)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">جودة الطباعة (الأقل أسرع في التحضير)</label>
+                    <select class="id-print-quality-select w-full border rounded-lg p-2" onchange="setIdPrintQuality(this.value)">
+                        <option value="draft">مسودة سريعة (أسرع، صور أخف)</option>
+                        <option value="normal">عادية (موصى بها)</option>
+                        <option value="high">عالية (أبطأ، أوضح للصور)</option>
+                    </select>
+                </div>
+                <p class="text-xs text-gray-500">سيتم تنسيق الهويات تلقائياً في شبكة صفحة A4 بدون اقتطاع للرموز أو النصوص.</p>
+                <div class="flex justify-end gap-2 pt-4 border-t">
+                    <button onclick="closeBatchPrintModal()" class="px-4 py-2 border rounded-lg text-gray-600">إلغاء</button>
+                    <button onclick="executeBatchPrint()" class="px-4 py-2 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700">بدء الطباعة الجماعية</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PRINT OUTPUT RENDER CONTAINER (For Single and Batch Print) -->
+    <div id="print-output-container" class="hidden">
+        <div id="print-cards-wrapper" class="flex flex-wrap gap-4 justify-center p-4">
+            <!-- Populated dynamically during print execution -->
+        </div>
+    </div>
+
+    <!-- SYSTEM JAVASCRIPT ARCHITECTURE -->
+<script src="js/config.js"></script>
+<script src="js/state.js"></script>
+<script src="js/db.js"></script>
+<script src="js/designer.js"></script>
+<script src="js/sound-leaves.js"></script>
+<script src="js/designer-tools.js"></script>
+<script src="js/id-print.js"></script>
+<script src="js/scanner.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/students.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/lesson-reports.js"></script>
+</body>
+</html>

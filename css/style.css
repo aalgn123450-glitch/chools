@@ -1,0 +1,199 @@
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+        #print-output-container.preview{position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto;padding-top:60px}
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            user-select: none;
+        }
+
+        /* Canvas Designer Layout */
+        #designer-canvas-container {
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+
+        .canvas-element {
+            position: absolute;
+            cursor: move;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        #designer-canvas {
+            touch-action: none;
+        }
+
+        .canvas-element.selected {
+            outline: 2px dashed #4f46e5;
+            outline-offset: 2px;
+        }
+
+        .resize-handle {
+            width: 8px;
+            height: 8px;
+            background-color: #4f46e5;
+            position: absolute;
+            border-radius: 50%;
+        }
+
+        /* Print Engine Styles */
+        @media print {
+            body * {
+                visibility: hidden !important;
+            }
+            #print-output-container, #print-output-container * {
+                visibility: visible !important;
+            }
+            #print-output-container {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                background: white !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .page-break {
+                page-break-after: always;
+                break-after: page;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        /* طباعة باركود الطلاب: ثلاثة أعمدة والاسم في المنتصف */
+        @media print {
+            @page { size: A4 portrait; margin: 8mm; }
+            #print-output-container:has(.barcode-print-grid) {
+                width: 100% !important;
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+            }
+            #print-cards-wrapper.barcode-print-grid {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 5mm !important;
+                justify-content: stretch !important;
+                align-items: start !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                box-sizing: border-box !important;
+            }
+            .barcode-print-card {
+                width: auto !important;
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+                padding: 4mm 2mm !important;
+                margin: 0 !important;
+                text-align: center !important;
+                border: 1px dashed #888 !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .barcode-print-name {
+                display: block !important;
+                width: 100% !important;
+                text-align: center !important;
+                font-size: 10pt !important;
+                font-weight: bold !important;
+                line-height: 1.35 !important;
+                margin: 0 0 2mm !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere !important;
+            }
+            .barcode-print-card svg {
+                display: block !important;
+                max-width: 100% !important;
+                height: auto !important;
+                margin: 0 auto !important;
+            }
+        }
+
+        /* تقارير مرتبة: منع التفاف البيانات وجعل الجدول قابلاً للتمرير أفقياً */
+        #report-table { width: 100%; border-collapse: collapse; }
+        #report-table th, #report-table td { white-space: nowrap; padding: 8px 10px !important; vertical-align: middle; }
+        #report-table th { text-align: right; }
+        @media print {
+            #report-table { width: 100% !important; font-size: 9pt !important; }
+            #report-table th, #report-table td { white-space: nowrap !important; padding: 4px 6px !important; }
+        }
+
+        /* ID Card Base Styles */
+        .id-card-rendered {
+            position: relative;
+            background-color: #ffffff;
+            overflow: hidden;
+            box-sizing: border-box;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+
+        /* تنسيق صفحة إدارة الطلاب: كل حقل في سطر واحد مع الحفاظ على التمرير الأفقي */
+        #tab-students .overflow-x-auto {
+            max-width: 100%;
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+            border-radius: 0.75rem;
+        }
+        #tab-students table {
+            width: max-content;
+            min-width: 100%;
+            table-layout: auto;
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        #tab-students th,
+        #tab-students td {
+            white-space: nowrap !important;
+            word-break: keep-all !important;
+            overflow-wrap: normal !important;
+            vertical-align: middle;
+            padding: 0.55rem 0.7rem !important;
+            line-height: 1.35;
+        }
+        #tab-students thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #f8fafc;
+            font-weight: 800;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        #tab-students tbody tr:nth-child(even) { background-color: #fcfdff; }
+        #tab-students tbody tr:hover { background-color: #f1f5f9; }
+        #tab-students td img { flex-shrink: 0; }
+        #tab-students td .student-barcode { display: block; max-width: none; margin-inline: auto; }
+        #tab-students td:last-child { min-width: 190px; }
+        #tab-students td:last-child button { display: inline-block; white-space: nowrap; margin: 0 2px; }
+        @media (max-width: 640px) {
+            #tab-students th, #tab-students td { padding: 0.45rem 0.6rem !important; font-size: 12px; }
+            #tab-students h2 { font-size: 1.05rem; }
+            #tab-students > div:first-child { gap: 0.75rem; align-items: flex-start; }
+            #tab-students > div:first-child button { white-space: nowrap; }
+        }
+
+        /* تقرير الدروس (الشاشة) */
+        .trep-t { border-collapse: collapse; width: max-content; min-width: 100%; }
+        .trep-t th, .trep-t td { white-space: nowrap; padding: 5px 10px; border: 1px solid #e5e7eb; text-align: center; font-size: 13px; }
+        .trep-t th { background: #f1f5f9; font-weight: 800; position: sticky; top: 0; z-index: 1; }
+        .trep-t td.nm { text-align: right; font-weight: 600; }
+        .trep-t tbody tr:nth-child(even) td { background: #fafbfc; }
+        .trep-t td.p { color: #15803d; font-weight: 700; }
+        .trep-t td.a { color: #b91c1c; font-weight: 700; }
+        .trep-t td.l { color: #1d4ed8; font-weight: 700; }
+        .trep-t tr.trep-total td { background: #e2e8f0 !important; font-weight: 800; }
